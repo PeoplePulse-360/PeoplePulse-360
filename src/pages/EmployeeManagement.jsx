@@ -82,7 +82,7 @@ export default function EmployeeManagement() {
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
     return employees.filter((e) => {
-      const matchesSearch = !q || [e.full_name, e.emp_id, e.email, e.designation].some((v) => v.toLowerCase().includes(q))
+      const matchesSearch = !q || [e.full_name, e.emp_id, e.email, e.designation].some((v) => (v || "").toLowerCase().includes(q))
       const matchesDept = deptFilter === "All" || e.department === deptFilter
       const matchesStatus = statusFilter === "All" || e.status === statusFilter
       return matchesSearch && matchesDept && matchesStatus
@@ -119,12 +119,26 @@ export default function EmployeeManagement() {
   // ----- Save (add or edit) -----
   function validate() {
     const e = {}
+    const digits = (v) => String(v || "").replace(/\D/g, "")
+    const who = (x) => `${x.full_name}, ${x.emp_id}`
+
     if (!form.full_name.trim()) e.full_name = "Enter the employee's full name."
+
     if (!form.emp_id.trim()) e.emp_id = "Enter an employee ID."
-    else if (employees.some((x) => x.emp_id === form.emp_id.trim() && x.id !== editingId)) e.emp_id = "This employee ID is already used."
+    else if (employees.some((x) => x.emp_id === form.emp_id.trim() && x.id !== editingId)) e.emp_id = "This employee ID is already assigned to another employee."
+
     if (!/^\S+@\S+\.\S+$/.test(form.email)) e.email = "Enter a valid email, like name@company.com."
-    else if (employees.some((x) => x.email.toLowerCase() === form.email.trim().toLowerCase() && x.id !== editingId)) e.email = "This email is already used."
+    else {
+      const same = employees.find((x) => x.id !== editingId && (x.email || "").trim().toLowerCase() === form.email.trim().toLowerCase())
+      if (same) e.email = `An employee with this email address already exists (${who(same)}).`
+    }
+
     if (!/^\d{10}$/.test(form.phone)) e.phone = "Enter a 10-digit phone number."
+    else {
+      const same = employees.find((x) => x.id !== editingId && digits(x.phone) === digits(form.phone))
+      if (same) e.phone = `An employee with this phone number already exists (${who(same)}).`
+    }
+
     if (!form.designation.trim()) e.designation = "Enter a designation."
     if (!form.joining_date) e.joining_date = "Pick a joining date."
     if (form.salary !== "" && (isNaN(Number(form.salary)) || Number(form.salary) < 0)) e.salary = "Enter the salary as a number, like 600000."
@@ -153,7 +167,7 @@ export default function EmployeeManagement() {
     const { error } = await query
     setSaving(false)
     if (error) {
-      showToast(error.code === "23505" ? "That employee ID or email already exists." : "Could not save: " + error.message, "error")
+      showToast(error.code === "23505" ? "This employee already exists. The employee ID, email address or phone number is already registered." : "Could not save: " + error.message, "error")
       return
     }
     showToast(editingId === null ? "Employee added" : "Changes saved")
